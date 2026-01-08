@@ -3,21 +3,46 @@ const router = express.Router();
 const Book = require("../models/Book");
 
 // ➤ GET all books (Search + Pagination)
+// GET all books with SEARCH + PAGINATION
 router.get("/", async (req, res) => {
     try {
+        // 1️⃣ Extract query parameters
         const { author, genre, page = 1, limit = 5 } = req.query;
 
+        // 2️⃣ Build dynamic filter object
         let filter = {};
-        if (author) filter.author = author;
-        if (genre) filter.genre = genre;
 
+        if (author) {
+            filter.author = { $regex: author, $options: "i" }; // case-insensitive
+        }
+
+        if (genre) {
+            filter.genre = { $regex: genre, $options: "i" };
+        }
+
+        // 3️⃣ Pagination logic
+        const pageNumber = parseInt(page);
+        const limitNumber = parseInt(limit);
+        const skip = (pageNumber - 1) * limitNumber;
+
+        // 4️⃣ Fetch books
         const books = await Book.find(filter)
-            .limit(limit * 1)
-            .skip((page - 1) * limit);
+            .skip(skip)
+            .limit(limitNumber);
 
-        res.status(200).json(books);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
+        // 5️⃣ Total count (for frontend / info)
+        const totalBooks = await Book.countDocuments(filter);
+
+        // 6️⃣ Response
+        res.status(200).json({
+            totalBooks,
+            currentPage: pageNumber,
+            totalPages: Math.ceil(totalBooks / limitNumber),
+            books
+        });
+
+    } catch (error) {
+        res.status(500).json({ error: error.message });
     }
 });
 
